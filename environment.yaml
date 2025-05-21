@@ -1,0 +1,14 @@
+name: monopogen
+channels:
+  - bioconda
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pysam
+  - samtools
+  - bcftools
+  - tabix
+  - vcftools
+  - pandas
+  - numpy
+  - gzip
