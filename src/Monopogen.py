@@ -24,25 +24,15 @@ import multiprocessing as mp
 from multiprocessing import Pool
 
 
-LIB_PATH = os.path.abspath(
-	os.path.join(os.path.dirname(os.path.realpath(__file__)), "pipelines/lib"))
-
-if LIB_PATH not in sys.path:
-	sys.path.insert(0, LIB_PATH)
-
 PIPELINE_BASEDIR = os.path.dirname(os.path.realpath(sys.argv[0]))
 CFG_DIR = os.path.join(PIPELINE_BASEDIR, "cfg")
-
-#import pipelines
-#from pipelines import get_cluster_cfgfile
-#from pipelines import PipelineHandler
 
 # global logger
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 handler = logging.StreamHandler()
 handler.setFormatter(logging.Formatter(
-	'[{asctime}] {levelname:8s} {filename} {message}', style='{'))
+    '[{asctime}] {levelname:8s} {filename} {message}', style='{'))
 logger.addHandler(handler)
 
 
@@ -124,12 +114,18 @@ def germline(args):
 
 	if not args.norun == "TRUE":
 		with Pool(processes=args.nthreads) as pool:
-			print(joblst)
+			logger.info("Starting germline jobs...")
 			result = pool.map(runCMD, joblst)
-	#error_check(all = region_lst, output = result, step = "germline module")
 
-
-
+		failed_jobs = [job for job, status in zip(joblst, result) if status != 0]
+		if failed_jobs:
+			logger.error("The following jobs failed:")
+			for job in failed_jobs:
+				logger.error(job)
+			logger.error("Pipeline failed due to job errors. See logs for details.")
+			exit(1)
+		else:
+			logger.info("All germline jobs completed successfully.")
 
 def somatic(args):
 	
@@ -323,11 +319,11 @@ def main():
 
 	global out, samtools, bcftools, bgzip, java, beagle 
 	out = os.path.abspath(args.out)
-	samtools  = os.path.abspath(args.app_path) + "/samtools" 
-	bcftools = os.path.abspath(args.app_path) + "/bcftools"
-	bgzip = os.path.abspath(args.app_path) + "/bgzip"
+	samtools  = "samtools" 
+	bcftools = "bcftools"
+	bgzip = "bgzip"
 	java =  "java"
-	beagle = os.path.abspath(args.app_path) + "/beagle.27Jul16.86a.jar"
+	beagle = "beagle"
 
 
 	args.func(args)
