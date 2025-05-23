@@ -108,11 +108,11 @@ def validate_user_setting_germline(args):
 
 
 def check_dependencies(args):
-	programs_to_check = ("vcftools", "bgzip",  "bcftools", "beagle.27Jul16.86a.jar","samtools","picard.jar", "java")
+    programs_to_check = ("vcftools", "bgzip", "bcftools", "samtools", "java", "beagle", "picard")
 
-	for prog in programs_to_check:
-		out = os.popen("command -v {}".format(args.app_path + "/" + prog)).read()
-		assert out != "", "Program {} cannot be found!".format(prog)
+    for prog in programs_to_check:
+        out = os.popen(f"command -v {prog}").read().strip()
+        assert out != "", f"Program {prog} cannot be found! Ensure it is installed and available in the PATH."
 
 #	python_pkgs_to_check = ("drmaa",)
 
