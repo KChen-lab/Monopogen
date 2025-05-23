@@ -3,9 +3,11 @@ channels:
   - bioconda
   - conda-forge
 dependencies:
-  - python=3.10
-  - pysam
+  - python>=3.10
+  - picard
+  - beagle=4.1
   - samtools
+  - pysam
   - bcftools
   - tabix
   - vcftools
