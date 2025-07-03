@@ -16,11 +16,11 @@ import subprocess
 import pandas as pd
 from pysam import VariantFile
 
-LIB_PATH = os.path.abspath(
-	os.path.join(os.path.dirname(os.path.realpath(__file__)), "pipelines/lib"))
+# LIB_PATH = os.path.abspath(
+# 	os.path.join(os.path.dirname(os.path.realpath(__file__)), "pipelines/lib"))
 
-if LIB_PATH not in sys.path:
-	sys.path.insert(0, LIB_PATH)
+# if LIB_PATH not in sys.path:
+# 	sys.path.insert(0, LIB_PATH)
 
 PIPELINE_BASEDIR = os.path.dirname(os.path.realpath(sys.argv[0]))
 CFG_DIR = os.path.join(PIPELINE_BASEDIR, "cfg")

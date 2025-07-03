@@ -24,25 +24,15 @@ import multiprocessing as mp
 from multiprocessing import Pool
 
 
-LIB_PATH = os.path.abspath(
-	os.path.join(os.path.dirname(os.path.realpath(__file__)), "pipelines/lib"))
-
-if LIB_PATH not in sys.path:
-	sys.path.insert(0, LIB_PATH)
-
 PIPELINE_BASEDIR = os.path.dirname(os.path.realpath(sys.argv[0]))
 CFG_DIR = os.path.join(PIPELINE_BASEDIR, "cfg")
-
-#import pipelines
-#from pipelines import get_cluster_cfgfile
-#from pipelines import PipelineHandler
 
 # global logger
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 handler = logging.StreamHandler()
 handler.setFormatter(logging.Formatter(
-	'[{asctime}] {levelname:8s} {filename} {message}', style='{'))
+    '[{asctime}] {levelname:8s} {filename} {message}', style='{'))
 logger.addHandler(handler)
 
 
@@ -94,13 +84,13 @@ def germline(args):
 
              
 			imputation_vcf = args.imputation_panel + "CCDG_14151_B01_GRM_WGS_2020-08-05_" + record[0] + ".filtered.shapeit2-duohmm-phased.vcf.gz"
-			cmd1 = samtools + " mpileup -b" + bam_filter + " -f "  + args.reference  + " -r " +  jobid + " -q 20 -Q 20  --incl-flags 0 --excl-flags 0 -t DP -d 10000000 -v "
-			cmd1 = cmd1 + " | " + bcftools + " view " + " | " + bcftools +  ' filter -e \'REF !~ "^[ATGC]$"\'  | '  + bcftools  + " norm -m-both -f " + args.reference 
-			cmd1 = cmd1 + " | grep -v \"<X>\" | " + bgzip +   " -c > " + args.out + "/germline/" +  jobid + ".gl.vcf.gz" 
+			cmd1 = f"{bcftools} mpileup -b {bam_filter} -f {args.reference} -r {jobid} -q 20 -Q 20 --annotate FORMAT/DP -d 10000000 | {bcftools} call -mv -Oz -o {args.out}/germline/{jobid}.gl.vcf.gz"
+			#cmd1 = cmd1 + " | " + bcftools + " view " + " | " + bcftools +  ' filter -e \'REF !~ "^[ATGC]$"\'  | '  + bcftools  + " norm -m-both -f " + args.reference 
+			#cmd1 = cmd1 + " | grep -v \"<X>\" | " + bgzip +   " -c > " + args.out + "/germline/" +  jobid + ".gl.vcf.gz" 
 			#cmd2 = bcftools + " view " +  out + "/germline/" +  jobid + ".gl.vcf.gz" + " -i 'FORMAT/DP>1' | " + bcftools + " call -cv  | " + bgzip +    "  -c > " +  args.out + "/SCvarCall/"  +  jobid + ".gt.vcf.gz"
-			cmd3 = java + " -Xmx20g -jar " + beagle +  " gl=" +  out + "/germline/" +  jobid + ".gl.vcf.gz"  +  " ref=" +  imputation_vcf   + "  chrom=" + record[0] + " out="   +  out + "/germline/" + jobid + ".gp " + "impute=false  modelscale=2  nthreads=24  gprobs=true  niterations=0"
+			cmd3 = beagle +  " gl=" +  out + "/germline/" +  jobid + ".gl.vcf.gz"  +  " ref=" +  imputation_vcf   + "  chrom=" + record[0] + " out="   +  out + "/germline/" + jobid + ".gp " + "impute=false  modelscale=2  nthreads=24  gprobs=true  niterations=0"
 			
-			cmd5 = java + " -Xmx20g -jar " + beagle +  " gt=" +  out + "/germline/" +  jobid + ".germline.vcf"  +  " ref=" +  imputation_vcf    +  "  chrom=" + record[0]  + " out="   +  out + "/germline/" + jobid+ ".phased " + "impute=false  modelscale=2  nthreads=24  gprobs=true  niterations=0"
+			cmd5 = beagle +  " gt=" +  out + "/germline/" +  jobid + ".germline.vcf"  +  " ref=" +  imputation_vcf    +  "  chrom=" + record[0]  + " out="   +  out + "/germline/" + jobid+ ".phased " + "impute=false  modelscale=2  nthreads=24  gprobs=true  niterations=0"
 			cmd5 = cmd5 + "\n" + "rm " +  out + "/germline/" +  jobid + ".germline.vcf" 
 			f_out = open(out + "/Script/runGermline_" +  jobid +  ".sh","w")
 			if args.step == "varScan" or args.step == "all":
@@ -124,12 +114,18 @@ def germline(args):
 
 	if not args.norun == "TRUE":
 		with Pool(processes=args.nthreads) as pool:
-			print(joblst)
+			logger.info("Starting germline jobs...")
 			result = pool.map(runCMD, joblst)
-	#error_check(all = region_lst, output = result, step = "germline module")
-
-
-
+		# Check for errors in the results
+		failed_jobs = [job for job, status in zip(joblst, result) if status != 0]
+		if failed_jobs:
+			logger.error("The following jobs failed:")
+			for job in failed_jobs:
+				logger.error(job, status)
+			logger.error("Pipeline failed due to job errors. See logs for details.")
+			exit(1)
+		else:
+			logger.info("All germline jobs completed successfully.")
 
 def somatic(args):
 	
@@ -229,6 +225,10 @@ def preProcess(args):
 		bamlist.close()
 		
 
+def runCMD(cmd):
+    result = subprocess.run(cmd, shell=True)
+    return result.returncode
+
 def main():
 	parser = argparse.ArgumentParser(
 		description="""Monopogen: SNV calling from single cell sequencing
@@ -323,11 +323,11 @@ def main():
 
 	global out, samtools, bcftools, bgzip, java, beagle 
 	out = os.path.abspath(args.out)
-	samtools  = os.path.abspath(args.app_path) + "/samtools" 
-	bcftools = os.path.abspath(args.app_path) + "/bcftools"
-	bgzip = os.path.abspath(args.app_path) + "/bgzip"
+	samtools  = "samtools" 
+	bcftools = "bcftools"
+	bgzip = "bgzip"
 	java =  "java"
-	beagle = os.path.abspath(args.app_path) + "/beagle.27Jul16.86a.jar"
+	beagle = "beagle"
 
 
 	args.func(args)

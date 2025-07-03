@@ -12,37 +12,32 @@
 
 
 
-path="/rsrch3/scratch/bcb/jdou1/scAncestry/Monopogen_v1.5"
-export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${path}/apps
+path="$(cd "$(dirname "${BASH_SOURCE[0]}")/../" && pwd)"
 
- python  ${path}/src/Monopogen.py  preProcess -b bam.somatic.lst -o somatic  -a ${path}/apps -t 8
+# python  ${path}/src/Monopogen.py  preProcess -b bam.somatic.lst -o somatic  -a ${path}/apps -t 8
 
-python  ${path}/src/Monopogen.py  germline  \
-    -a   ${path}/apps -t 8   -r  region.lst \
-    -p  ../example/ \
-    -g  ../example/chr20_2Mb.hg38.fa   -m 3 -s all  -o somatic
-
+# python  ${path}/src/Monopogen.py  germline  \
+#     -a  ${path}/apps -t 8   -r  ${path}/test/region.lst \
+#     -p  ${path}/example/ \
+#     -g  ${path}/example/chr20_2Mb.hg38.fa   -m 3 -s all  -o out
 
 
 python  ${path}/src/Monopogen.py  somatic  \
-    -a   ${path}/apps  -r  region.lst  -t 22 \
-    -i somatic  -l test.csv  -s featureInfo    \
-    -g  ../example/chr20_2Mb.hg38.fa   
-
-
+    -a  ${path}/apps  -r  ${path}/test/region.lst  -t 22 \
+    -i  out  -l ${path}/test.csv  -s featureInfo    \
+    -g  ${path}/example/chr20_2Mb.hg38.fa   
 
 
 python  ${path}/src/Monopogen.py  somatic  \
-    -a   ${path}/apps  -r  region.lst  -t 22 \
-    -i   somatic  -l test.csv  -s cellScan    \
-    -g  ../example/chr20_2Mb.hg38.fa
+    -a  ${path}/apps  -r  ${path}/test/region.lst  -t 22 \
+    -i  out  -l ${path}/test.csv  -s cellScan    \
+    -g  ${path}/example/chr20_2Mb.hg38.fa
 
 
 ####### Not work due to fewer marker size 
 
 module load R 
 python  ${path}/src/Monopogen.py  somatic  \
-    -a   ${path}/apps  -r  region.lst  -t 22 \
-    -i   somatic  -l test.csv  -s LDrefinement   \
-    -g  ../example/chr20_2Mb.hg38.fa
-
+    -a  ${path}/apps  -r  ${path}/test/region.lst  -t 22 \
+    -i  out  -l ${path}/test.csv  -s LDrefinement   \
+    -g  ${path}/example/chr20_2Mb.hg38.fa
