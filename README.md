@@ -636,12 +636,12 @@ Note: The germline from previous Monopogen versions need to be reprocessed as th
 ```
 path="/rsrch3/scratch/bcb/jdou1/scAncestry/Monopogen"
 export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${path}/apps
-python  ${path}/src/Monopogen_indel.py  preProcess -b bam.lst -o bm  -a ${path}/apps -t 1
+python  ${path}/src/Monopogen.py  preProcess -b bam.lst -o bm  -a ${path}/apps -t 1
 ```
 The output could be 
 
 ```
-[2026-08-24 09:00:28,337] INFO     Monopogen_indel.py Performing data preprocess before variant calling...
+[2026-08-24 09:00:28,337] INFO     Monopogen.py Performing data preprocess before variant calling...
 [2026-08-24 09:00:28,337] INFO     germline.py Parameters in effect:
 [2026-08-24 09:00:28,337] INFO     germline.py --subcommand = [preProcess]
 [2026-08-24 09:00:28,337] INFO     germline.py --bamFile = [/rsrch8/scratch/bcb/zwang31/Monopogen_indel/example/bam.lst]
@@ -649,8 +649,8 @@ The output could be
 [2026-08-24 09:00:28,337] INFO     germline.py --app_path = [/rsrch8/scratch/bcb/zwang31/software/Monopogen_indel/apps]
 [2026-08-24 09:00:28,337] INFO     germline.py --max_mismatch = [3]
 [2026-08-24 09:00:28,337] INFO     germline.py --nthreads = [22]
-[2026-08-24 09:00:28,350] DEBUG    Monopogen_indel.py PreProcessing sample 19D013
-[2026-08-24 09:03:23,288] INFO     Monopogen_indel.py Success! See instructions above.
+[2026-08-24 09:00:28,350] DEBUG    Monopogen.py PreProcessing sample 19D013
+[2026-08-24 09:03:23,288] INFO     Monopogen.py Success! See instructions above.
 ```
 ### germline calling ###
 To detect putative somatic SNVs, we need to call germline module to build the LD refinement model. The required `region.lst` could be set as 
@@ -662,13 +662,13 @@ chr20
 Users also need to preprare for following files `CCDG_14151_B01_GRM_WGS_2020-08-05_chr20.filtered.shapeit2-duohmm-phased.vcf.gz` from [1KG3 imputation panel from 1KG3](http://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/working/20201028_3202_phased/) and `GRCh38.chr20.fa`. 
 
 ```
-${path}/src/Monopogen_indel.py  germline  -a ${path}/apps  -r region.lst \
+${path}/src/Monopogen.py  germline  -a ${path}/apps  -r region.lst \
  -p ./  -t 22 \
  -g  GRCh38.chr20.fa  -m 3 -s all  -o bm
 ```
 This will take ~ 25 mins with output as 
 ```
-[2026-08-24 10:11:15,252] INFO     Monopogen_indel.py Performing germline variant calling...
+[2026-08-24 10:11:15,252] INFO     Monopogen.py Performing germline variant calling...
 [2026-08-24 10:11:15,252] INFO     germline.py Parameters in effect:
 [2026-08-24 10:11:15,252] INFO     germline.py --subcommand = [germline]
 [2026-08-24 10:11:15,252] INFO     germline.py --region = [/rsrch8/scratch/bcb/zwang31/Monopogen_indel/example/region.lst]
@@ -680,12 +680,12 @@ This will take ~ 25 mins with output as
 [2026-08-24 10:11:15,252] INFO     germline.py --app_path = [/rsrch8/scratch/bcb/zwang31/software/Monopogen_indel/apps]
 [2026-08-24 10:11:15,252] INFO     germline.py --nthreads = [1]
 [2026-08-24 10:11:15,252] INFO     germline.py --norun = [FALSE]
-[2026-08-24 10:11:15,252] INFO     Monopogen_indel.py Checking existence of essenstial resource files...
-[2026-08-24 10:11:15,301] INFO     Monopogen_indel.py Checking dependencies...
+[2026-08-24 10:11:15,252] INFO     Monopogen.py Checking existence of essenstial resource files...
+[2026-08-24 10:11:15,301] INFO     Monopogen.py Checking dependencies...
 [mpileup] 1 samples in 1 input files
 (mpileup) Max depth is above 1M. Potential memory hog!
 Lines   total/split/realigned/skipped:	10933032/105880/21378/0
-[2026-08-24 10:19:17,964] INFO     Monopogen_indel.py Success! See instructions above.
+[2026-08-24 10:19:17,964] INFO     Monopogen.py Success! See instructions above.
 
 beagle.27Jul16.86a.jar (version 4.1)
 Copyright (C) 2014-2015 Brian L. Browning
@@ -904,7 +904,7 @@ One advantage of Monopogen is to extend the machinery of LD refinement from huma
 
 To extract the feature information from sequencing data, we need to run (this step will take ~22s). Note, the option `-t` enables users to run mulitple chromosomes simultaneously. Set `-t=1` if you are working on only one chromosome.
 ```
-python  ${path}/src/Monopogen_indel.py  somatic  \
+python  ${path}/src/Monopogen.py  somatic  \
     -a   ${path}/apps  -r  region.lst  -t 1 \
     -i  bm  -l  CB_7K.maester_scRNA.csv   -s featureInfo     \
     -g   GRCh38.chr20.fa
@@ -912,34 +912,34 @@ python  ${path}/src/Monopogen_indel.py  somatic  \
 ```
 The output would be
 ```
-[2026-08-24 10:20:12,212] INFO     Monopogen_indel.py Get feature information from sequencing data...
-[2026-08-24 10:20:35,513] INFO     Monopogen_indel.py Success! See instructions above.
+[2026-08-24 10:20:12,212] INFO     Monopogen.py Get feature information from sequencing data...
+[2026-08-24 10:20:35,513] INFO     Monopogen.py Success! See instructions above.
 ```
 Then, we need to collect single cell level read information by running the `cellScan` module.
 
-The `cellScan` module need to be run separately for SNV and Indel, the command for running the 2 steps are:
+The `cellScan` module needs to be run separately for SNV and Indel, the command for running the 2 steps are:
 
 ```
-python  ${path}/src/Monopogen_indel.py  somatic  \
+python  ${path}/src/Monopogen.py  somatic  \
     -a   ${path}/apps  -r  region.lst  -t 1  \
     -i  bm  -l  CB_7K.maester_scRNA.csv   -s cellScan     \
     -g   GRCh38.chr20.fa
 
-python  ${path}/src/Monopogen_indel.py  somatic  \
+python  ${path}/src/Monopogen.py  somatic  \
     -a   ${path}/apps  -r  region.lst  -t 1  \
     -i  bm  -l  CB_7K.maester_scRNA.csv   -s cellScan_indel     \
     -g   GRCh38.chr20.fa
 ```
 This process would take ~30 mins to be finished 
 ```
-[2026-08-24 10:22:19,252] INFO     Monopogen_indel.py Collect single cell level information from sequencing data...
-[2026-08-24 10:38:42,320] INFO     Monopogen_indel.py Success! See instructions above.
-[2026-08-24 10:38:42,745] INFO     Monopogen_indel.py Collect single cell level information from sequencing data...
-[2026-08-24 10:48:05,160] INFO     Monopogen_indel.py Success! See instructions above.
+[2026-08-24 10:22:19,252] INFO     Monopogen.py Collect single cell level information from sequencing data...
+[2026-08-24 10:38:42,320] INFO     Monopogen.py Success! See instructions above.
+[2026-08-24 10:38:42,745] INFO     Monopogen.py Collect single cell level information from sequencing data...
+[2026-08-24 10:48:05,160] INFO     Monopogen.py Success! See instructions above.
 ```
-Finally, we can run the LD refinment step to further improve the putative somatic SNV detection as (taking ~60 mins) 
+Finally, we can run the LD refinement step to further improve the putative somatic SNV detection as (taking ~60 mins) 
 ```
-python  ${path}/src/Monopogen_indel.py  somatic  \
+python  ${path}/src/Monopogen.py  somatic  \
     -a   ${path}/apps  -r  region.lst  -t 1 \
     -i  bm  -l  CB_7K.maester_scRNA.csv   -s LDrefinement     \
     -g   GRCh38.chr20.fa
