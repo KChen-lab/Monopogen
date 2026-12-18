@@ -1,109 +1,121 @@
 args = commandArgs(trailingOnly=TRUE)
 
+options(error = function() {
+  traceback(2)  # Print a detailed traceback on error
+  quit(status = 1)  # Exit with an error status
+})
+
 library(data.table)
 library(e1071)
 library(ggplot2)
 library(reshape2)
+library(dplyr)
 options(warn=-1)
 
+#mat_gz <- "/rsrch8/scratch/bcb/zwang31/msk_spectrum/rst/SRR15217691/somatic/chr21.gl.filter.hc.cell.mat.gz"
+#outdir <- "/rsrch8/scratch/bcb/zwang31/msk_spectrum/rst/SRR15217691/somatic/"
+#region <- "chr21"
+
 mat_gz <- args[1]
+mat_gz_indel <- gsub(".mat.gz", ".indel.mat.gz", mat_gz)
 outdir <- args[2]
 region <- args[3]
 
 ### count SNV chuck regions that no germline SNVs included.
 SNV_block <-function(summary=NULL){
-	block <- 1
-	last <- ".|."
-	summary$region <- 0
-	for(i in seq(1,nrow(summary),1)){
-		if(summary[i,10]==".|."){
-			if(last==".|." | last=="0|0"){;}
-			else{	
-				block <- block + 1
-			}
-			summary$region[i] <- block
-		}
-		last <- summary[i,10]
-	}
-	return(summary)
+  block <- 1
+  last <- ".|."
+  summary$region <- 0
+  for(i in seq(1,nrow(summary),1)){
+    if(summary[i,10]==".|."){
+      if(last==".|." | last=="0|0"){;}
+      else{	
+        block <- block + 1
+      }
+      summary$region[i] <- block
+    }
+    last <- summary[i,10]
+  }
+  return(summary)
 }
 
 ### generate positive and negative labels based on position distribution 
 SVM_prepare <-function(x=NULL){
-	svm<-list()
+  svm<-list()
   cutoff <- 10 
-	region_cnt <- table(x$region)
-	filter <- names(region_cnt)[region_cnt>=3]
+  region_cnt <- table(x$region)
+  filter <- names(region_cnt)[region_cnt>=3]
   neg_index <- which((x$region%in% filter & x$genotype==".|." &  x$dep4<=cutoff))
-	neg <- x[neg_index,]
+  neg <- x[neg_index,]
   pos_index <- which(!x$genotype==".|.")
-	pos <- x[pos_index,]
-	svm$neg <- neg 
-	svm$pos <- pos
-	svm$test <- x[-c(pos_index,neg_index),]
-	return(svm)
+  pos <- x[pos_index,]
+  svm$neg <- neg 
+  svm$pos <- pos
+  svm$test <- x[-c(pos_index,neg_index),]
+  return(svm)
 }
 
 ### SVM trainning on 8 features, some features may not informative (depending on sequencing platforms) 
 SVM_train <- function(label=NULL, dir=NULL, region=NULL){
-
-	features_all <-c("QS", "VDB", "SGB", "RPB", "MQB", "MQSB", "BQB", "MQ0F")
-	label$pos <- as.data.frame(label$pos)
-	label$pos[label$pos=="None"] <- NA
-
-	# remove features that are totally missed. 
-	features<-c()
-	for(f in features_all){
-		if(all(is.na(label$pos[,f]))){;}
-		else{
-			features <-c(features,f)
-		}
-	}	
-	# using median values to replace the missing values 
-	train_x_pos <- impute(as.matrix(data.matrix(label$pos[,features])), what="median")
-
-	# using the minior value of QS 
-	vec <- train_x_pos[,colnames(train_x_pos)=="QS"]
-	vec[vec>0.5] <- 1- vec[vec>0.5]
-	train_x_pos[,1] <- vec
-	
-	label$neg <- as.data.frame(label$neg)
-	label$neg[label$neg=="None"] <- NA
-	train_x_neg <- impute(as.matrix(data.matrix(label$neg[,features])), what="median")
-	vec <- train_x_neg[,colnames(train_x_neg)=="QS"]
-	vec[vec>0.5] <- 1- vec[vec>0.5]
-	train_x_neg[,1] <- vec
-	
-	label$test <- as.data.frame(label$test)
-	label$test[label$test=="None"] <- NA
-	test_x <- impute(as.matrix(data.matrix(label$test[,features])), what="median")
-	vec <- test_x[,colnames(test_x)=="QS"]
-	vec[vec>0.5] <- 1- vec[vec>0.5]
-	test_x[,1] <- vec
-	train_y_pos <- rep("POS", nrow(train_x_pos))
-	train_y_neg <- rep("NEG", nrow(train_x_neg))
-	
-	# generate feature distribution plot to confirm whether SVM works or not
-	pdf(file=paste0(dir,"svm_feature.", region, ".pdf"),width=4,height=5)
-	for(i in features){
-	  plt_dt <- data.frame("Val"=c(train_x_pos[,i], train_x_neg[,i]),"Label"=c(train_y_pos,train_y_neg))
-	  p <- ggplot(aes(fill=Label, y=Val, x=Label),data=plt_dt) + geom_boxplot(position="dodge", alpha=0.5) + 
-	    ylab(i) + theme_classic()
-	  print(p)
-	}
-	dev.off()
   
-
-	model <- svm(as.matrix(rbind(train_x_pos, train_x_neg)), 
-				 as.factor(c(train_y_pos,train_y_neg)), 
-				 probability=TRUE)
-	pred <- predict(model, as.matrix(test_x), probability=TRUE)
-	prob <- attr(pred, "probabilities")
-	prob <-as.data.frame(prob)
-	label$test$POS <- prob$POS
-	label$test$NEG <- prob$NEG
-	return(label)
+  features_all <-c("QS", "VDB", "SGB", "RPB", "MQB", "MQSB", "BQB", "MQ0F")
+  label$pos <- as.data.frame(label$pos)
+  label$pos[label$pos=="None"] <- NA
+  
+  # remove features that are totally missed. 
+  features<-c()
+  for(f in features_all){
+    if(all(is.na(label$pos[,f]))){;}
+    else{
+      features <-c(features,f)
+    }
+  }	
+  # using median values to replace the missing values 
+  train_x_pos <- impute(as.matrix(data.matrix(label$pos[,features])), what="median")
+  
+  # using the minior value of QS 
+  vec <- train_x_pos[,colnames(train_x_pos)=="QS"]
+  vec[vec>0.5] <- 1- vec[vec>0.5]
+  train_x_pos[,1] <- vec
+  
+  label$neg <- as.data.frame(label$neg)
+  label$neg[label$neg=="None"] <- NA
+  train_x_neg <- impute(as.matrix(data.matrix(label$neg[,features])), what="median")
+  vec <- train_x_neg[,colnames(train_x_neg)=="QS"]
+  vec[vec>0.5] <- 1- vec[vec>0.5]
+  train_x_neg[,1] <- vec
+  
+  label$test <- as.data.frame(label$test)
+  label$test[label$test=="None"] <- NA
+  test_x <- impute(as.matrix(data.matrix(label$test[,features])), what="median")
+  vec <- test_x[,colnames(test_x)=="QS"]
+  vec[vec>0.5] <- 1- vec[vec>0.5]
+  test_x[,1] <- vec
+  train_y_pos <- rep("POS", nrow(train_x_pos))
+  train_y_neg <- rep("NEG", nrow(train_x_neg))
+  
+  # generate feature distribution plot to confirm whether SVM works or not
+  pdf(file=paste0(dir,"svm_feature.", region, ".pdf"),width=4,height=5)
+  for(i in features){
+    plt_dt <- data.frame("Val"=c(train_x_pos[,i], train_x_neg[,i]),"Label"=c(train_y_pos,train_y_neg))
+    p <- ggplot(aes(fill=Label, y=Val, x=Label),data=plt_dt) + geom_boxplot(position="dodge", alpha=0.5) + 
+      ylab(i) + theme_classic()
+    print(p)
+  }
+  dev.off()
+  
+  
+  model <- svm(as.matrix(rbind(train_x_pos, train_x_neg)), 
+               as.factor(c(train_y_pos,train_y_neg)), 
+               probability=TRUE)
+  pred <- predict(model, as.matrix(test_x), probability=TRUE)
+  prob <- attr(pred, "probabilities")
+  prob <-as.data.frame(prob)
+  label$test$POS <- prob$POS
+  label$test$NEG <- prob$NEG
+  return(label)
 }
+
 
 
 twoloci <- function(mat=NULL, germIndex=NULL, somaticIndex=NULL,dis=NULL){
@@ -123,16 +135,16 @@ twoloci <- function(mat=NULL, germIndex=NULL, somaticIndex=NULL,dis=NULL){
       rd1 <- c()
       rd2 <- c()
       for(j in somaticIndex_i){
-            index <- max(which(pos<j))
-            lower1 <- pos[index]
-            upper1 <- pos[index+1]
-            if((dis[j]-dis[lower1]) > (dis[upper1]-dis[j])){
-              rd1 <-c(rd1, abs(dis[upper1]-dis[j]))
-              rd2 <-c(rd2, as.numeric(mat[j,i]==mat[upper1,i]))
-            } else {
-              rd1 <-c(rd1, abs(dis[lower1]-dis[j]))
-              rd2 <-c(rd2, as.numeric(mat[j,i]==mat[lower1,i]))
-            }
+        index <- max(which(pos<j))
+        lower1 <- pos[index]
+        upper1 <- pos[index+1]
+        if((dis[j]-dis[lower1]) > (dis[upper1]-dis[j])){
+          rd1 <-c(rd1, abs(dis[upper1]-dis[j]))
+          rd2 <-c(rd2, as.numeric(mat[j,i]==mat[upper1,i]))
+        } else {
+          rd1 <-c(rd1, abs(dis[lower1]-dis[j]))
+          rd2 <-c(rd2, as.numeric(mat[j,i]==mat[lower1,i]))
+        }
       }
       somatic_dis_twoloci <- c(somatic_dis_twoloci, rd1)
       somatic_switch_twoloci <- c(somatic_switch_twoloci, rd2)
@@ -165,7 +177,7 @@ trioloci <- function(mat=NULL, germIndex=NULL, somaticIndex=NULL,dis=NULL){
   
   germline_dis_trioloci <-c()
   germline_switch_trioloci <-c()
-
+  
   for(i in seq(1,ncol(mat),1)){
     pos <- intersect(which(!mat[,i]=="0|0"),germIndex)
     if(length(pos)>2){
@@ -202,7 +214,7 @@ trioloci <- function(mat=NULL, germIndex=NULL, somaticIndex=NULL,dis=NULL){
     }
   }
   
-
+  
   res <- list()
   res$somatic_dis <- somatic_dis_trioloci 
   res$somatic_switch <- somatic_switch_trioloci
@@ -271,7 +283,7 @@ calcP <- function(twoloci = NULL, trioloci=NULL, somaticIndex = NULL){
     p3 <- weigthedP(dis=dis, match=match, table=table3)
     out$p_3[out$SomaticID==i] <- p3
   }
-
+  
   for(i in seq(1,nrow(out),1)){
     if(!is.na(out$p_2[i]) &  !is.na(out$p_3[i])){
       out$p_final[i] <- (out$p_2[i] + out$p_3[i])/2
@@ -291,7 +303,7 @@ calcP <- function(twoloci = NULL, trioloci=NULL, somaticIndex = NULL){
 }
 
 somaticLD <- function(mat=NULL, svm=NULL,  dir=NULL, region=NULL, min_size=50){
-
+  
   mat <- as.data.frame(mat)
   allID <- paste0(mat$V1,mat$V2,mat$V3,mat$V4)
   posID <- paste0(svm$pos$chr,svm$pos$pos,svm$pos$ref,svm$pos$alt)
@@ -308,12 +320,12 @@ somaticLD <- function(mat=NULL, svm=NULL,  dir=NULL, region=NULL, min_size=50){
     trioloci <- trioloci(mat=mat, germIndex=germlineIndex, somaticIndex = somaticIndex, dis=dis)
     LDrefine <- calcP(twoloci = twoloci, trioloci =  trioloci, somaticIndex = somaticIndex)
     LDrefine$somaticLD$marker <-  index[LDrefine$somaticLD$SomaticID]
-
+    
     tp <- paste0(svm$test$chr,svm$test$pos,svm$test$ref, svm$test$alt)
     svm$test$p_twoLoci <- NA
     svm$test$p_trioLoci <- NA
     svm$test$p_LDrefine <- NA
-
+    
     for(i in seq(1,nrow(svm$test),1)){
       pos <- which(LDrefine$somaticLD$marker==tp[i])
       if(length(pos)>0){
@@ -322,49 +334,49 @@ somaticLD <- function(mat=NULL, svm=NULL,  dir=NULL, region=NULL, min_size=50){
         svm$test$p_LDrefine[i] <- LDrefine$somaticLD$p_final[pos]
       }
     }
-
-
+    
+    
     res <- list()
     res$svm <- svm
-
+    
     # adjust the phasing information based on LD refinement score
-
+    
     dt <- res$svm$test
-
+    
     a <- dt$p_twoLoci
     b <- dt$p_trioLoci
     flag_two <- which(a>0.5)
     a[flag_two] <- (1-a[flag_two])
     flag_trio <- which(b>0.5)
     b[flag_trio] <-(1-b[flag_trio])
-
+    
     # adjust based on their phasing information 
     dt$p_twoLoci <- a
     dt$p_trioLoci <- b
     dt$p_LDrefine <- NA
     for(i in seq(1,nrow(dt),1)){
-       if(is.na(a[i])){a[i]<-10}
-       if(is.na(b[i])){b[i]<-10}
-       dt$p_LDrefine[i] <- (a[i]+b[i])*0.5
-       if(dt$p_LDrefine[i]>1){
+      if(is.na(a[i])){a[i]<-10}
+      if(is.na(b[i])){b[i]<-10}
+      dt$p_LDrefine[i] <- (a[i]+b[i])*0.5
+      if(dt$p_LDrefine[i]>1){
         dt$p_LDrefine[i] <- NA
-       }
+      }
     }
     
-
-
+    
+    
     baf <- (dt$dep3+dt$dep4)/(dt$dep1+dt$dep2+dt$dep3+dt$dep4)
     res$out <- data.frame("chr"=dt$chr,"pos"=dt$pos,"Ref_allele"=dt$ref,
-      "Alt_allele"=dt$alt,"Depth_total"=dt$Dep,"Depth_ref"=dt$dep1+dt$dep2,
-      "Depth_alt"=dt$dep3+dt$dep4, "SVM_pos_score"=dt$POS, "LDrefine_twoLoci_score"=dt$p_twoLoci,
-      "LDrefine_trioLoci_score"=dt$p_trioLoci, "LDrefine_merged_score"=dt$p_LDrefine,
-      "BAF_alt"=baf)
+                          "Alt_allele"=dt$alt,"Depth_total"=dt$Dep,"Depth_ref"=dt$dep1+dt$dep2,
+                          "Depth_alt"=dt$dep3+dt$dep4, "SVM_pos_score"=dt$POS, "LDrefine_twoLoci_score"=dt$p_twoLoci,
+                          "LDrefine_trioLoci_score"=dt$p_trioLoci, "LDrefine_merged_score"=dt$p_LDrefine,
+                          "BAF_alt"=baf)
     rownames(res$out) <- paste0(res$out$chr,":",res$out$pos,":", res$out$Ref_allele,":", res$out$Alt_allele)
     res$svm$test <- dt
     res$LDrefine_somatic <- res$out
     res$LDrefine_germline2 <- LDrefine$table2
     res$LDrefine_germline3 <- LDrefine$table3
-
+    
     table2 <- LDrefine$table2
     table3 <- LDrefine$table3
     table2$model <- "TwoLoci"
@@ -375,11 +387,11 @@ somaticLD <- function(mat=NULL, svm=NULL,  dir=NULL, region=NULL, min_size=50){
     
     if(nrow(plt_dt)>1){
       p <- ggplot(plt_dt, aes(x=bin, y=Prob)) + geom_point(color="cadetblue",size=6)+
-      geom_smooth(color="darksalmon") + scale_x_continuous(trans='log10') +
-      theme_bw() + theme(panel.border = element_blank(), panel.grid.major = element_blank(),panel.grid.minor = element_blank(), axis.line = element_line(colour = "black")) + xlab("Physical distance (bp)") +
-      ylab("LD refinement score") +
-      theme(axis.text=element_text(size=12,angle = 45, vjust = 0.5, hjust=1),
-            axis.title=element_text(size=14)) + facet_wrap(~model) + ylim(0,0.65)
+        geom_smooth(color="darksalmon") + scale_x_continuous(trans='log10') +
+        theme_bw() + theme(panel.border = element_blank(), panel.grid.major = element_blank(),panel.grid.minor = element_blank(), axis.line = element_line(colour = "black")) + xlab("Physical distance (bp)") +
+        ylab("LD refinement score") +
+        theme(axis.text=element_text(size=12,angle = 45, vjust = 0.5, hjust=1),
+              axis.title=element_text(size=14)) + facet_wrap(~model) + ylim(0,0.65)
       pdf(file=paste0(dir,"LDrefinement_germline.", region, ".pdf"),width=8,height=4)
       print(p)
       dev.off()
@@ -391,55 +403,93 @@ somaticLD <- function(mat=NULL, svm=NULL,  dir=NULL, region=NULL, min_size=50){
     return(res)
   }
   else{
-      print(paste0("the No.of germline SNVs in ", region, " are too small (<", min_size, ") to perform LD refinement..."))
-      quit(status = 1, save="no")
+    print(paste0("the No.of germline SNVs in ", region, " are too small (<", min_size, ") to perform LD refinement..."))
+    quit(status = 1, save="no")
   }
 }
-
-
-
-
 
 ################################### Main function ########################################################
 # column information 
 # 1: chr  2:pos 3:ref 4:alt 5:dep 6:dep1 7 dep2 8 dep3 9 dep4 
 # 10:genotype 11:QS 12:VDB  13:RPB  14:MQB 15:BQB 16:MQSB 17:SGB 18:MQ0F
 # 19-end genotype at single cell level 
-# dt <- fread("/rsrch1/bcb/kchen_group/jdou/Monopogen/dev/chr20:1000000-2000000.gl.filter.hc.cell.mat.gz")
 
-dt <- fread(mat_gz)
-dt <- data.frame(dt)
-dt$V10[dt$V10=="nan"] <- ".|."
+meta_colnames <- c("chr","pos","ref","alt","Dep","dep1","dep2","dep3","dep4",
+                   "genotype","QS","VDB","RPB","MQB","BQB","MQSB","SGB","MQ0F")
 
-### remove INDELs ###
+dt_snv <- fread(mat_gz, header = FALSE)
+dt_snv <- data.frame(dt_snv)
+dt_snv$V10[dt_snv$V10=="nan"] <- ".|."
+
 lst <-c()
-for(i in seq(1,nrow(dt),1)){
-  ref_len <- nchar(dt[i,3])
-  alt_len <- nchar(dt[i,4])
+for(i in seq(1,nrow(dt_snv),1)){
+  ref_len <- nchar(dt_snv[i,3])
+  alt_len <- nchar(dt_snv[i,4])
   if(ref_len==1 & alt_len==1){
-      lst <-c(lst,i)
+    lst <-c(lst,i)
   }
 }
-dt <- dt[lst,]
-
-rownames(dt) <- paste0(dt$V1,":",dt$V2,":",dt$V3,":",dt$V4)
+dt_snv <- dt_snv[lst,]
+rownames(dt_snv) <- paste0(dt_snv$V1,":",dt_snv$V2,":",dt_snv$V3,":",dt_snv$V4)
 
 print(paste0(outdir,region,".cell_snv.cellID.filter.csv"))
 cellName <- read.csv(file=paste0(outdir,region,".cell_snv.cellID.filter.csv"),header=T)
 cellName <- cellName[,2]
 
+colnames(dt_snv)[1:18] <- meta_colnames
+colnames(dt_snv)[19:ncol(dt_snv)]<- cellName
+
+if(file.exists(mat_gz_indel)){
+  dt_indel <- fread(mat_gz_indel, header = FALSE)
+  dt_indel <- data.frame(dt_indel)
+  dt_indel$V10[dt_indel$V10=="nan"] <- ".|."
+
+  #Remove duplicated indel calling
+  group_counts <- as.data.frame(table(dt_indel[, c("V1", "V2", "V3", "V4")]))
+  unique_groups <- group_counts[group_counts$Freq == 1, 1:4]
+
+  unique_groups$V1 <- as.character(unique_groups$V1)
+  unique_groups$V2 <- as.integer(as.character(unique_groups$V2))
+  unique_groups$V3 <- as.character(unique_groups$V3)
+  unique_groups$V4 <- as.character(unique_groups$V4)
+
+  dt_indel <- merge(dt_indel, unique_groups, by = c("V1", "V2", "V3", "V4"))
+  
+  rownames(dt_indel) <- paste0(dt_indel$V1,":",dt_indel$V2,":",dt_indel$V3,":",dt_indel$V4)
+  
+  print(paste0(outdir,region,".cell_indel.cellID.filter.csv"))
+  cellName_indel <- read.csv(file=paste0(outdir,region,".cell_indel.cellID.filter.csv"),header=T)
+  cellName_indel <- cellName_indel[,2]
+  
+  colnames(dt_indel)[1:18] <- meta_colnames
+  colnames(dt_indel)[19:ncol(dt_indel)] <- cellName_indel
+  
+  print("cellScan Indel result found")
+} else {
+  dt_indel <- as.data.frame(matrix(nrow = 0, ncol = 18))
+  colnames(dt_indel)[1:18] <- meta_colnames
+  print("cellScan Indel result NOT found")
+}
+
+for (col_name in colnames(dt_snv)) {
+  if (col_name %in% colnames(dt_indel)) {
+    # Convert dt_indel column to the same type as dt_snv column
+    dt_indel[[col_name]] <- as(dt_indel[[col_name]], class(dt_snv[[col_name]]))
+  }
+}
+
+#merge SNV and indel cellScan table
+dt <- bind_rows(dt_snv, dt_indel)
+dt <- dt[order(dt$chr, dt$pos, decreasing= FALSE),]
+
 for(j in seq(11,18,1)){
   dt[,j] <- as.numeric(dt[,j])
 }
-meta <- dt[,1:18]
-colnames(meta) <-c("chr","pos","ref","alt","Dep","dep1","dep2","dep3","dep4",
-	"genotype","QS","VDB","RPB","MQB","BQB","MQSB","SGB","MQ0F")
 
-
-
+meta <- dt[, meta_colnames]
+mut_mat <-dt
 
 LDrefine_somatic <- meta 
-mut_mat <- dt 
 LDrefine_somatic <- as.data.frame(LDrefine_somatic)
 LDrefine_somatic$dep_ref_new <-0
 LDrefine_somatic$dep_alt_new <-0
@@ -465,12 +515,8 @@ for(i in seq(1, nrow(mut_mat),1)){
 LDrefine_somatic$dep_ref_samtools <- LDrefine_somatic$dep1 + LDrefine_somatic$dep2 
 LDrefine_somatic$dep_alt_samtools <- LDrefine_somatic$dep3 + LDrefine_somatic$dep4
 
-
-write.csv(LDrefine_somatic, file=paste0(outdir,region,".allSNVs.csv"),quote=FALSE,row.names = FALSE)
-
-
-# LDrefine_somatic <- read.csv(file="chr20.allSNVs.csv",header=T)
-# rownames(LDrefine_somatic) <- paste0(LDrefine_somatic$chr,":", LDrefine_somatic$pos,":", LDrefine_somatic$ref,":",LDrefine_somatic$alt)
+write.csv(LDrefine_somatic, file=paste0(outdir,region,".allVariants.csv"),quote=FALSE,row.names = FALSE)
+#write.csv(LDrefine_somatic, file=paste0("test",region,".allVariants.csv"),quote=FALSE,row.names = FALSE)
 
 ### for multi-allele locus, only keep the germline variants. 
 
@@ -490,7 +536,6 @@ rm3 <- LDrefine_somatic_pass[abs(LDrefine_somatic_pass$dep_alt_new-LDrefine_soma
 rm3 <- rownames(rm3[rm3$genotype==".|.",])
 LDrefine_somatic_pass <- LDrefine_somatic_pass[!rownames(LDrefine_somatic_pass)%in%rm3,]
 
-
 meta <- meta[rownames(meta)%in%rownames(LDrefine_somatic_pass),]
 
 dt <- dt[rownames(dt)%in%rownames(LDrefine_somatic_pass), ]
@@ -500,13 +545,14 @@ meta$dep4 <- LDrefine_somatic_pass$dep3 + LDrefine_somatic_pass$dep4
 meta$dep1 <- LDrefine_somatic_pass[rownames(meta),c("dep_ref_new")]
 meta$dep3 <- LDrefine_somatic_pass[rownames(meta),c("dep_alt_new")]
 
+#SVM to determine false positive readings
 mutation_block <- SNV_block(summary=meta)
 svm_in <- SVM_prepare(mutation_block)
 svm_out <- SVM_train(label =svm_in,dir=outdir, region=region)
 
-
 ### phase the allele at single cell resolution 
-dt_phase <- dt 
+dt_phase <- dt
+colnames(dt_phase) <- paste0("V", 1:ncol(dt_phase))
 for(i in seq(1, nrow(dt),1)){
   vec <- as.character(dt[i,]) 
   dt_phase[i, seq(19, ncol(dt_phase),1)] <- "0|0"
@@ -516,10 +562,10 @@ for(i in seq(1, nrow(dt),1)){
   pos_split <- colsplit(vec[pos],"/",c("ref","alt"))
   pos_split[pos_split>0] <- 1
   if(vec[10]==".|." | vec[10]=="0|1" | vec[10]=="1|1"){
-      pos_split <- paste0(pos_split[,1],"|", pos_split[,2])
+    pos_split <- paste0(pos_split[,1],"|", pos_split[,2])
   }
   if(vec[10]=="1|0"){
-      pos_split <- paste0(pos_split[,2],"|", pos_split[,1])
+    pos_split <- paste0(pos_split[,2],"|", pos_split[,1])
   }
   dt_phase[i, pos] <- pos_split
   #}
@@ -527,9 +573,8 @@ for(i in seq(1, nrow(dt),1)){
 
 final <- somaticLD(mat=dt_phase, svm=svm_out, dir=outdir, region=region)
 
-
 mut_mat <- dt[rownames(final$out),]
-colnames(mut_mat) <-c(colnames(meta),cellName)
+colnames(mut_mat) <-colnames(dt)
 
 tp <- LDrefine_somatic_pass[rownames(final$LDrefine_somatic),]
 final$LDrefine_somatic$Depth_ref <- tp$dep_ref_new
@@ -537,8 +582,12 @@ final$LDrefine_somatic$Depth_alt <- tp$dep_alt_new
 final$LDrefine_somatic$Depth_total <- tp$dep_ref_new + tp$dep_alt_new 
 final$LDrefine_somatic$BAF_alt <- tp$dep_alt_new/(tp$dep_ref_new + tp$dep_alt_new + 1)
 
-
-write.csv(final$LDrefine_somatic,   file=paste0(outdir,region,".putativeSNVs.csv"),quote=FALSE,row.names = FALSE)
+write.csv(final$LDrefine_somatic,   file=paste0(outdir,region,".putativeVariants.csv"),quote=FALSE,row.names = FALSE)
 write.csv(final$LDrefine_germline2, file=paste0(outdir,region,".germlineTwoLoci_model.csv"),quote=FALSE, row.names = FALSE)
 write.csv(final$LDrefine_germline3, file=paste0(outdir,region,".germlineTrioLoci_model.csv"),quote=FALSE, row.names = FALSE)
-saveRDS(mut_mat, file=paste0(outdir,region,".SNV_mat.RDS"))
+saveRDS(mut_mat, file=paste0(outdir,region,".variants_mat.RDS"))
+
+#write.csv(final$LDrefine_somatic,   file=paste0("test",region,".putativeVariants.csv"),quote=FALSE,row.names = FALSE)
+#write.csv(final$LDrefine_germline2, file=paste0("test",region,".germlineTwoLoci_model.csv"),quote=FALSE, row.names = FALSE)
+#write.csv(final$LDrefine_germline3, file=paste0("test",region,".germlineTrioLoci_model.csv"),quote=FALSE, row.names = FALSE)
+#saveRDS(mut_mat, file=paste0("test",region,".variants_mat.RDS"))

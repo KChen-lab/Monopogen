@@ -22,6 +22,7 @@ from germline import *
 from somatic import *
 import multiprocessing as mp
 from multiprocessing import Pool
+from cellScan_indel import *
 
 
 LIB_PATH = os.path.abspath(
@@ -91,12 +92,11 @@ def germline(args):
 				for s in p:
 					N_sample = N_sample + 1
 
-
-             
 			imputation_vcf = args.imputation_panel + "CCDG_14151_B01_GRM_WGS_2020-08-05_" + record[0] + ".filtered.shapeit2-duohmm-phased.vcf.gz"
-			cmd1 = samtools + " mpileup -b" + bam_filter + " -f "  + args.reference  + " -r " +  jobid + " -q 20 -Q 20  --incl-flags 0 --excl-flags 0 -t DP -d 10000000 -v "
-			cmd1 = cmd1 + " | " + bcftools + " view " + " | " + bcftools +  ' filter -e \'REF !~ "^[ATGC]$"\'  | '  + bcftools  + " norm -m-both -f " + args.reference 
-			cmd1 = cmd1 + " | grep -v \"<X>\" | " + bgzip +   " -c > " + args.out + "/germline/" +  jobid + ".gl.vcf.gz" 
+			cmd1 = samtools + " mpileup -b" + bam_filter + " -f "  + args.reference  + " -r " +  jobid + " -q 20 -Q 20 -t DP -d 10000000 -v "
+			cmd1 = cmd1 + " | " + bcftools + " view " + " | "  + bcftools  + " norm -m-both -f " + args.reference 
+			cmd1 = cmd1 + " | grep -v \"<X>\" |" + bgzip +   " -c > " + args.out + "/germline/" +  jobid + ".gl.vcf.gz" 
+			#cmd1 = cmd1 + " | grep -v \"<X>\" | grep -v INDEL |" + bgzip +   " -c > " + args.out + "/germline/" +  jobid + ".gl.vcf.gz" 
 			#cmd2 = bcftools + " view " +  out + "/germline/" +  jobid + ".gl.vcf.gz" + " -i 'FORMAT/DP>1' | " + bcftools + " call -cv  | " + bgzip +    "  -c > " +  args.out + "/SCvarCall/"  +  jobid + ".gt.vcf.gz"
 			cmd3 = java + " -Xmx20g -jar " + beagle +  " gl=" +  out + "/germline/" +  jobid + ".gl.vcf.gz"  +  " ref=" +  imputation_vcf   + "  chrom=" + record[0] + " out="   +  out + "/germline/" + jobid + ".gp " + "impute=false  modelscale=2  nthreads=24  gprobs=true  niterations=0"
 			
@@ -111,7 +111,7 @@ def germline(args):
 				#if NSNV>100:
 					f_out.write(cmd3 + "\n")
 					if N_sample == 1:
-						cmd4 = "zless -S " +  out + "/germline/" + jobid + ".gp.vcf.gz   > " +  out + "/germline/" + jobid + ".germline.vcf"
+						cmd4 = "zless -S " +  out + "/germline/" + jobid + ".gp.vcf.gz  > " +  out + "/germline/" + jobid + ".germline.vcf"
 					elif N_sample > 1: 
 						cmd4 = "zless -S " +  out + "/germline/" + jobid + ".gp.vcf.gz   > " +  out + "/germline/" + jobid + ".germline.vcf"
 					f_out.write(cmd4 + "\n")
@@ -169,9 +169,20 @@ def somatic(args):
 		for id in chr_lst:
 			joblst.append(id+">"+args.out+">"+args.reference+">"+args.barcode)
 		with Pool(processes=args.nthreads) as pool:
-			result = pool.map(bam2mat, joblst)
+			result = pool.map(bam2mat_snv, joblst)
 		error_check(all = chr_lst, output = result, step = "cellScan")
 
+	if args.step=="cellScan_indel" or args.step=="all":
+		
+		logger.info("Collect single cell level information from sequencing data...")		
+		chr_lst = sort_chr(chr_lst)
+		joblst = []
+		for id in chr_lst:
+			joblst.append(id+">"+args.out+">"+args.reference+">"+args.barcode)
+		with Pool(processes=args.nthreads) as pool:
+			result = pool.map(bam2mat_indel, joblst)
+		error_check(all = chr_lst, output = result, step = "cellScan_indel")
+ 
 	if args.step=="LDrefinement" or args.step=="all":
 		logger.info("Run LD refinement ...")
 
@@ -181,8 +192,6 @@ def somatic(args):
 		with Pool(processes=args.nthreads) as pool:
 			result = pool.map(LDrefinement, joblst)
 		error_check(all = chr_lst, output = result, step = "LDrefinement")
-
-
 
 
 def preProcess(args):
@@ -300,7 +309,7 @@ def main():
 	parser_somatic.add_argument('-t', '--nthreads', required=False, type=int, default=22,
 								help="Number of jobs used for SNV calling") 
 	parser_somatic.add_argument('-s', '--step', required=True,
-								choices=['featureInfo', 'cellScan' , 'LDrefinement', 'monovar', 'all'],
+								choices=['featureInfo', 'cellScan', 'cellScan_indel', 'LDrefinement', 'monovar', 'all'],
 								help="Run germline variant calling step by step")
 	parser_somatic.add_argument('-g', '--reference', required= True, 
 								help="The human genome reference used for alignment")
@@ -333,8 +342,6 @@ def main():
 	args.func(args)
 
 	logger.info("Success! See instructions above.")
-
-
 
 if __name__ == "__main__":
 	main()
