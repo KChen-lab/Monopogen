@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 
+### Script Edited to handle both SNV and INDEL 
+### main function bam2mat and bam2gz are separated for 2 modes 
+
 import argparse
 import sys
 import os
@@ -17,8 +20,6 @@ from pysam import VariantFile
 from bamProcess import * 
 import multiprocessing as mp
 from multiprocessing import Pool
-
-
 
 def withSNVs(invcf, path):
 	print(invcf)
@@ -76,7 +77,6 @@ def getInfo_robust(rec, info):
 		info_dt = round(info_dt,2)
 	return(info_dt)
 
-
 def bamExtract(para):
 	
 	para_lst = para.strip().split(">")
@@ -98,9 +98,6 @@ def bamExtract(para):
 	os.system(cmd)
 
 def featureInfo(para):
-
-
-
 	para_lst = para.strip().split(">")
 	region = para_lst[0]
 	out = para_lst[1]
@@ -119,8 +116,6 @@ def featureInfo(para):
 	gl_vcf_filter_dp4 = open(out + "/somatic/" +  region + ".gl.vcf.filter.DP4","w")
 	gl_vcf_filter_bed = open(out + "/somatic/" +  region + ".gl.vcf.filter.hc.bed","w")
 	gl_vcf_filter_txt = open(out + "/somatic/" +  region + ".gl.vcf.filter.hc.pos","w")
-
-
 
 	module="ase"
 	germline_cutoff=2
@@ -168,7 +163,6 @@ def featureInfo(para):
 	bamExtract(para)
 	return(region)
 
-
 def getBamName(chr, out):
 	#chr = region.split(":")[0]
 	infile = out + "/Bam/" + chr + ".filter.bam.lst"
@@ -176,8 +170,6 @@ def getBamName(chr, out):
 		for line in f_in:
 			bamName = line.strip()
 			return(bamName)
-
-
 
 def less1(num):
 	if num>1:
@@ -255,6 +247,22 @@ def vcf2mat(para):
 	return(region)
     
 def LDrefinement(para):
+    #Need to figure out how to 
+	para_lst = para.strip().split(">")
+	region = para_lst[0]
+	out = para_lst[1]
+	app_path = para_lst[2]
+	outdir = out+"/somatic/"
+	cellfile = out+"/somatic/"+region+".gl.filter.hc.cell.mat.gz"
+	#cellfile_indel=out+"/somatic/"+region+".gl.filter.hc.cell.indel.mat.gz"
+	cmd = "Rscript " + app_path + "/../src/LDrefinement.R  " + cellfile + " " + outdir + " " + region 
+	print(cmd)
+	output = os.system(cmd)
+	if output == 0: 
+		return(region)
+
+def LDrefinement_multimodel(para):
+    #Need to figure out how to 
 	para_lst = para.strip().split(">")
 	region = para_lst[0]
 	out = para_lst[1]
@@ -267,11 +275,6 @@ def LDrefinement(para):
 	if output == 0:
 		return(region)
 
-
-
-
-
-
 def robust_get_tag(read, tag_name):  
 	try:  
 		return read.get_tag(tag_name)
@@ -282,9 +285,6 @@ def rev_compl(st):
     nn = {'A': 'T', 'C': 'G', 'G': 'C', 'T': 'A', 'N': 'N'}
     return "".join(nn.get(n.upper, 'N') for n in reversed(st))
     #return "".join(nn[n.upper()] for n in reversed(st))
-
-
-
 
 def decode(allele):
 	info=""
@@ -305,12 +305,12 @@ def decode(allele):
 			info = str(cnt_2[1]) + "/" + str(cnt_1[1])
 	return(info)
 
-def bam2mat(para):
+def bam2mat_snv(para):
 
 	para_lst = para.strip().split(">")
 	#print(para_lst)
 
-	bam2gz(para);
+	bam2gz_snv(para);
 
 	#### gz to matrix ### 
 	mat_infile = para_lst[1] + "/somatic/" + para_lst[0] + ".cell_snv.mat.gz"
@@ -322,8 +322,6 @@ def bam2mat(para):
 	snv_clst =  pd.read_csv(snv_infile)  
 	mat = pd.read_csv(mat_infile, sep="\t", header=None) 
 	mat_out = gzip.open(para_lst[1] + "/somatic/" +  para_lst[0] + ".gl.filter.hc.cell.mat.gz","wt")
-
-
 
 	mat.columns = ['snvIndex','cellIndex','allele'] 
 	mat['cnt']=1
@@ -364,10 +362,7 @@ def bam2mat(para):
 
 	return(para_lst[0])
 
-
-
-
-def bam2gz(para):
+def bam2gz_snv(para):
 			
 		para_lst = para.strip().split(">")
 
@@ -404,20 +399,23 @@ def bam2gz(para):
 			for line in fp:
 				line = line.strip()
 				line = line.split("\t")
-				chrom = line[0]
-				pos = int(line[1])
-				ref = line[2] 
-				alts = line[3]
-				seq = ref_fa.fetch(chrom, pos-4, pos+3)
-				seq_rev_compl = rev_compl(seq)
-				id = str(chrom)+":"+str(pos) + ":" + ref + ":" + alts[0]
-				ref_depth = line[5] + line[6]
-				alt_depth = line[7] + line[8]
-				mydict = dict(id=index, chr = chrom, pos = pos, motif_pos= seq, ref_allele = ref, alt_allele=alts[0], ref_depth=ref_depth, alt_depth=alt_depth)			
-				snv_info[index]=mydict  
-				index = index + 1
-				snv_tol = snv_tol + 1
-				tp.append(id)
+				if len(line[2]) == 1 and len(line[3]) == 1:
+					chrom = line[0]
+					pos = int(line[1])
+					ref = line[2] 
+					alts = line[3]
+					seq = ref_fa.fetch(chrom, pos-4, pos+3)
+					seq_rev_compl = rev_compl(seq)
+					id = str(chrom)+":"+str(pos) + ":" + ref + ":" + alts[0]
+					ref_depth = line[5] + line[6]
+					alt_depth = line[7] + line[8]
+					mydict = dict(id=index, chr = chrom, pos = pos, motif_pos= seq, ref_allele = ref, alt_allele=alts[0], ref_depth=ref_depth, alt_depth=alt_depth)			
+					snv_info[index]=mydict  
+					index = index + 1
+					snv_tol = snv_tol + 1
+					tp.append(id)
+				else:
+					index +=1
 
 
 		#print(snv_info_out)
@@ -435,7 +433,7 @@ def bam2gz(para):
 		read_noAllele_tol = 0 
 		overlap = 0 
 		index = 0
-		lower_index = 0
+		lower_index = min(snv_info.keys()) if snv_info else 0
 
 		infile = pysam.AlignmentFile(in_bam,"rb")
 		fp = gzip.open(para_lst[1] + "/somatic/" + para_lst[0] + ".cell_snv.mat.gz", "wt")
@@ -477,63 +475,64 @@ def bam2gz(para):
 			snv_cover = ""
 
 			for i in range(lower_index,snv_tol-1,1):
-				snv_pos = snv_info[i]["pos"]
-				wild_allele = snv_info[i]["ref_allele"]
-				alt_allele = snv_info[i]["alt_allele"]
-				if snv_pos >= align_start:
-					if lock==0: 
-						lower_index = i 
-					lock = lock + 1 
-					if snv_pos <= align_start + read_len: 
-						read_cover = read_cover + 1 
-						snv_cover = str(snv_cover) + ":" + str(snv_pos)
-						motif_pos = snv_info[i]["motif_pos"]
-						motif_neg = motif_pos[:motif_len] + snv_info[i]["alt_allele"] + motif_pos[motif_len + 1:]
-					
-						if re.search(motif_pos, align_seq):
-							read_wild = read_wild + 1 
-							fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")
-							#print(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")
-						elif re.search(motif_neg, align_seq):
-							read_mutated = read_mutated + 1
-							fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
-							#print(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
-						else:
-							### the SNVs locating in the flank region of reads (shorter than the motif length)
-							delta = snv_pos - align_start	
-							if read_len - delta < motif_len:
-								motif_pos_part = motif_pos[0:motif_len+1]
-								motif_neg_part = motif_neg[0:motif_len+1]
-								seq_part = align_seq[read_len-2*motif_len-1:read_len]
-								
-								if re.search(motif_pos_part, seq_part):
-									read_wild = read_wild + 1 	
-									fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")	
-									#print(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")	
-								elif re.search(motif_neg_part, seq_part):	
-									read_mutated = read_mutated + 1
-									fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
-									#print(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
-
-							elif delta <= motif_len: 
-								motif_pos_part = motif_pos[motif_len:len(motif_pos)]
-								motif_neg_part = motif_neg[motif_len:len(motif_neg)]
-								seq_part = align_seq[0:2*motif_len+1]
-
-								if re.search(motif_pos_part, seq_part):
-									read_wild = read_wild + 1 
-									fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")
-									#print(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")	
-								elif re.search(motif_neg_part, seq_part):
-									read_mutated = read_mutated + 1
-									fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
-									#print(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
+				if i in snv_info.keys():
+					snv_pos = snv_info[i]["pos"]
+					wild_allele = snv_info[i]["ref_allele"]
+					alt_allele = snv_info[i]["alt_allele"]
+					if snv_pos >= align_start:
+						if lock==0: 
+							lower_index = i 
+						lock = lock + 1 
+						if snv_pos <= align_start + read_len: 
+							read_cover = read_cover + 1 
+							snv_cover = str(snv_cover) + ":" + str(snv_pos)
+							motif_pos = snv_info[i]["motif_pos"]
+							motif_neg = motif_pos[:motif_len] + snv_info[i]["alt_allele"] + motif_pos[motif_len + 1:]
+						
+							if re.search(motif_pos, align_seq):
+								read_wild = read_wild + 1 
+								fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")
+								#print(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")
+							elif re.search(motif_neg, align_seq):
+								read_mutated = read_mutated + 1
+								fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
+								#print(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
 							else:
-								#fp.write(str(snv_info[i])+"\n")
-								#fp.write(str(align_chr) + ":" + str(align_start) + ":" + align_seq+"\n") 
-								read_noAllele = read_noAllele + 1 
-					else:
-						break 
+								### the SNVs locating in the flank region of reads (shorter than the motif length)
+								delta = snv_pos - align_start	
+								if read_len - delta < motif_len:
+									motif_pos_part = motif_pos[0:motif_len+1]
+									motif_neg_part = motif_neg[0:motif_len+1]
+									seq_part = align_seq[read_len-2*motif_len-1:read_len]
+									
+									if re.search(motif_pos_part, seq_part):
+										read_wild = read_wild + 1 	
+										fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")	
+										#print(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")	
+									elif re.search(motif_neg_part, seq_part):	
+										read_mutated = read_mutated + 1
+										fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
+										#print(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
+
+								elif delta <= motif_len: 
+									motif_pos_part = motif_pos[motif_len:len(motif_pos)]
+									motif_neg_part = motif_neg[motif_len:len(motif_neg)]
+									seq_part = align_seq[0:2*motif_len+1]
+
+									if re.search(motif_pos_part, seq_part):
+										read_wild = read_wild + 1 
+										fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")
+										#print(str(i)+"\t"+str(cell_barcode_index)+"\t0\n")	
+									elif re.search(motif_neg_part, seq_part):
+										read_mutated = read_mutated + 1
+										fp.write(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
+										#print(str(i)+"\t"+str(cell_barcode_index)+"\t1\n")
+								else:
+									#fp.write(str(snv_info[i])+"\n")
+									#fp.write(str(align_chr) + ":" + str(align_start) + ":" + align_seq+"\n") 
+									read_noAllele = read_noAllele + 1 
+						else:
+							break 
 						
 			if read_cover > 0: 
 				read_cover_tol = read_cover_tol + 1 
